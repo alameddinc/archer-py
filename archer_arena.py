@@ -301,6 +301,7 @@ class Player:
         self.target_angle = 0
         self.dash_cooldown = 0
         self.dash_velocity = (0, 0)
+        self.dash_active = False  # Track if currently dashing
         self.shoot_cooldown = 0
         self.idle_time = 0
         self.invulnerable = 0
@@ -428,6 +429,7 @@ class Player:
         # Dash
         if keys[self.controls['dash']] and self.dash_cooldown <= 0:
             self.dash_cooldown = 90
+            self.dash_active = True
             dash_power = 12
             self.dash_velocity = (math.cos(self.facing_angle) * dash_power,
                                  math.sin(self.facing_angle) * dash_power)
@@ -439,6 +441,31 @@ class Player:
                 vy = math.sin(angle) * speed
                 self.particles.append(Particle(self.x, self.y, self.light_color, 
                                               (vx, vy), 30))
+                                              
+        # Check dash collision with other player (push mechanic)
+        if self.dash_active and other_player and other_player.health > 0:
+            dist = math.sqrt((self.x - other_player.x)**2 + 
+                           (self.y - other_player.y)**2)
+            if dist < self.radius + other_player.radius + 10:  # Slightly larger collision for dash
+                # Push the other player
+                push_angle = math.atan2(other_player.y - self.y, 
+                                       other_player.x - self.x)
+                push_power = 15
+                other_player.vx = math.cos(push_angle) * push_power
+                other_player.vy = math.sin(push_angle) * push_power
+                
+                # Create impact effect
+                for _ in range(15):
+                    angle = push_angle + random.uniform(-1, 1)
+                    speed = random.uniform(3, 8)
+                    vx = math.cos(angle) * speed
+                    vy = math.sin(angle) * speed
+                    self.particles.append(Particle(other_player.x, other_player.y, 
+                                                  WHITE, (vx, vy), 25))
+                
+                # End dash after collision
+                self.dash_active = False
+                self.dash_velocity = (0, 0)
                 
         # Update cooldowns
         self.dash_cooldown = max(0, self.dash_cooldown - 1)
@@ -704,8 +731,8 @@ class Game:
                     
                 self.meteors.remove(meteor)
                 
-    def update(self):
-        keys = pygame.key.get_pressed()
+    def update_with_keys(self, keys):
+        """Update game with given key states (for AI training)"""
         
         # Update camera
         self.camera.update()
@@ -995,6 +1022,11 @@ class Game:
         prompt_rect = prompt_text.get_rect(center=(SCREEN_WIDTH // 2, 
                                                   SCREEN_HEIGHT // 2 + 100))
         self.screen.blit(prompt_text, prompt_rect)
+        
+    def update(self):
+        """Normal update method that gets keys from pygame"""
+        keys = pygame.key.get_pressed()
+        self.update_with_keys(keys)
         
     def run(self):
         running = True
